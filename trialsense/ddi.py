@@ -57,13 +57,14 @@ import numpy as np
 from rdkit import Chem, RDLogger
 from rdkit.Chem import AllChem, Crippen, Descriptors, MACCSkeys
 
+from . import palette
 from .drugs import DRUGS, Drug
 
 RDLogger.DisableLog("rdApp.*")
 
 # --- Severity scale ----------------------------------------------------------
 SEVERITY_LEVELS = ["None", "Mild", "Moderate", "Severe"]
-SEVERITY_COLORS = ["#2E7D32", "#F9A825", "#EF6C00", "#C62828"]
+SEVERITY_COLORS = [palette.LOW, palette.MODERATE, palette.HIGH, palette.SEVERE]
 SEVERITY_ACTIONS = {
     0: "No mechanism-based interaction identified. Standard monitoring.",
     1: "Minor interaction. Routine monitoring is sufficient.",

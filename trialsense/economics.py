@@ -39,6 +39,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from . import palette
+
 # Development phases, in order. Cost in crore rupees (1 crore = 10 million INR).
 # `pts` = probability of technical success: the chance of clearing this phase
 # given you entered it.
@@ -132,9 +134,9 @@ class ValueReport:
     @property
     def color(self) -> str:
         return {
-            "HIGH VALUE": "#2E9E5B",
-            "MODERATE VALUE": "#E0A526",
-            "CONFIRMATORY": "#5B7290",
+            "HIGH VALUE": palette.LOW,
+            "MODERATE VALUE": palette.MODERATE,
+            "CONFIRMATORY": palette.NEUTRAL,
         }[self.verdict]
 
     def headline(self) -> str:

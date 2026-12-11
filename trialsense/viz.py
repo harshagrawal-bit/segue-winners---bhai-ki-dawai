@@ -2,43 +2,52 @@
 TrialSense — shared visual helpers for the Streamlit app.
 
 Kept out of app.py so the UI file stays readable: this module owns molecule
-rendering, the risk gauge, and the small HTML card components.
+rendering, the charts, and the small HTML components (styled by assets/style.css).
 """
 
 from __future__ import annotations
 
 import math
 import re
+from pathlib import Path
 
 import plotly.graph_objects as go
 from rdkit import Chem, RDLogger
 from rdkit.Chem.Draw import rdMolDraw2D
 
+from . import palette
+from .palette import ACCENT, HIGH, INK, LOW, MODERATE, MUTED, NEUTRAL, SEVERE
+
 RDLogger.DisableLog("rdApp.*")
 
-# --- Palette ----------------------------------------------------------------
-INK = "#E8EDF4"
-MUTED = "#8FA3BF"
-PANEL = "#141B26"
-PANEL_EDGE = "#243247"
-ACCENT = "#4F9CF9"
+# --- Palette (values in palette.py) -----------------------------------------
+PANEL = palette.SURFACE
+PANEL_EDGE = palette.LINE
 
 RISK_COLORS = {
-    "Low": "#2E9E5B",
-    "None": "#2E9E5B",
-    "Info": "#5B7290",
-    "Mild": "#E0A526",
-    "Moderate": "#E0A526",
-    "Medium": "#E0A526",
-    "High": "#E8722C",
-    "Severe": "#D6453D",
-    "Critical": "#D6453D",
+    "Low": LOW,
+    "None": LOW,
+    "Info": NEUTRAL,
+    "Mild": MODERATE,
+    "Moderate": MODERATE,
+    "Medium": MODERATE,
+    "High": HIGH,
+    "Severe": SEVERE,
+    "Critical": SEVERE,
 }
+
+
+def stylesheet() -> str:
+    """The app's CSS, with palette.py exposed to it as custom properties."""
+    names = ("INK", "MUTED", "SURFACE", "WASH", "LINE", "ACCENT")
+    tokens = "".join(f"--ts-{n.lower()}:{getattr(palette, n)};" for n in names)
+    css = (Path(__file__).parent.parent / "assets" / "style.css").read_text(encoding="utf-8")
+    return f"<style>:root{{{tokens}}}\n{css}</style>"
 
 
 def molecule_svg(smiles: str, width: int = 330, height: int = 210) -> str:
     """
-    Render a molecule as a dark-theme SVG.
+    Render a molecule as a transparent SVG for a white page.
 
     Showing the actual structure matters for the pitch: it makes visible that
     the tool reads chemistry, not just a drug name in a lookup table.
@@ -51,20 +60,18 @@ def molecule_svg(smiles: str, width: int = 330, height: int = 210) -> str:
     opts = drawer.drawOptions()
     opts.clearBackground = False
     opts.bondLineWidth = 2
-    # Light atom palette so heteroatoms stay legible on a dark panel.
     opts.updateAtomPalette(
         {
-            0: (0.91, 0.93, 0.96),  # default for anything unlisted
-            6: (0.91, 0.93, 0.96),  # C — must be set explicitly, or the carbon
-            # skeleton (most of the drawing) renders in RDKit's dark default
-            7: (0.42, 0.68, 1.00),  # N — blue
-            8: (1.00, 0.45, 0.42),  # O — red
-            9: (0.45, 0.90, 0.60),  # F
-            15: (1.00, 0.65, 0.30),  # P
-            16: (1.00, 0.85, 0.35),  # S — yellow
-            17: (0.45, 0.90, 0.60),  # Cl — green
-            35: (0.85, 0.55, 0.35),  # Br
-            53: (0.75, 0.50, 0.95),  # I — purple
+            0: (0.086, 0.141, 0.122),  # ink, for anything unlisted
+            6: (0.086, 0.141, 0.122),  # C — set explicitly so bonds match text
+            7: (0.10, 0.36, 0.60),  # N
+            8: (0.66, 0.16, 0.20),  # O
+            9: (0.12, 0.45, 0.32),  # F
+            15: (0.70, 0.36, 0.12),  # P
+            16: (0.58, 0.42, 0.04),  # S
+            17: (0.12, 0.45, 0.32),  # Cl
+            35: (0.50, 0.26, 0.12),  # Br
+            53: (0.38, 0.22, 0.52),  # I
         }
     )
     drawer.DrawMolecule(mol)
@@ -72,40 +79,26 @@ def molecule_svg(smiles: str, width: int = 330, height: int = 210) -> str:
     return drawer.GetDrawingText()
 
 
-def risk_gauge(score: float, band: str, color: str) -> go.Figure:
-    """Composite 0-100 risk dial for the top of the unified report."""
-    fig = go.Figure(
-        go.Indicator(
-            mode="gauge+number",
-            value=score,
-            number={"suffix": "<span style='font-size:0.5em'>/100</span>",
-                    "font": {"size": 46, "color": INK}},
-            gauge={
-                "axis": {
-                    "range": [0, 100],
-                    "tickwidth": 1,
-                    "tickcolor": MUTED,
-                    "tickfont": {"color": MUTED, "size": 11},
-                },
-                "bar": {"color": color, "thickness": 0.72},
-                "bgcolor": "rgba(0,0,0,0)",
-                "borderwidth": 0,
-                "steps": [
-                    {"range": [0, 25], "color": "rgba(46,158,91,0.16)"},
-                    {"range": [25, 50], "color": "rgba(224,165,38,0.16)"},
-                    {"range": [50, 75], "color": "rgba(232,114,44,0.16)"},
-                    {"range": [75, 100], "color": "rgba(214,69,61,0.18)"},
-                ],
-            },
-        )
+def risk_scale(score: float, band: str, color: str) -> str:
+    """
+    Composite 0-100 risk: the number, its band, and where it sits on the scale.
+
+    A ruler rather than a dial. The four bands are the same width the report
+    uses to name them (0-25-50-75-100), so the marker's position and the word
+    beside the number always tell the same story.
+    """
+    steps = (("Low", LOW), ("Moderate", MODERATE), ("High", HIGH), ("Critical", SEVERE))
+    cells = "".join(
+        f"<i style='background:{c};opacity:{1 if name == band else .22}'></i>"
+        for name, c in steps
     )
-    fig.update_layout(
-        height=230,
-        margin=dict(l=18, r=18, t=10, b=0),
-        paper_bgcolor="rgba(0,0,0,0)",
-        font={"color": INK},
+    pos = max(0.0, min(100.0, score))
+    return (
+        f"<div class='ts-score' role='img' aria-label='Composite risk {score:.0f} of 100, {band}'>"
+        f"<div class='ts-score-num'><b>{score:.0f}</b><span>/ 100</span>"
+        f"<em>{dot(color)}{band} risk</em></div>"
+        f"<div class='ts-score-bar'>{cells}<u style='left:{pos:.1f}%'></u></div></div>"
     )
-    return fig
 
 
 def exposure_chart(exposures) -> go.Figure:
@@ -136,8 +129,8 @@ def exposure_chart(exposures) -> go.Figure:
             x=logs,
             y=names,
             orientation="h",
-            marker_color=colors,
-            width=0.5,
+            marker=dict(color=colors, cornerradius=3),
+            width=0.34,
             text=[f"  {r:.2f}×  " for r in ratios],
             textposition="outside",
             textfont={"color": INK, "size": 14},
@@ -192,14 +185,15 @@ def resistance_chart(probabilities: dict[str, float], last_resort: set[str]) -> 
             x=values,
             y=labels,
             orientation="h",
-            marker_color=colors,
+            marker=dict(color=colors, cornerradius=3),
+            width=0.6,
             text=[f"{v:.0f}%" for v in values],
             textposition="outside",
             textfont={"color": INK, "size": 12},
             hovertemplate="%{y}: %{x:.0f}% predicted resistance<extra></extra>",
         )
     )
-    fig.add_vline(x=50, line_dash="dash", line_color=MUTED)
+    fig.add_vline(x=50, line_dash="dash", line_color=MUTED, line_width=1.5, layer="below")
     fig.update_layout(
         height=460,
         margin=dict(l=8, r=44, t=16, b=8),
@@ -232,8 +226,8 @@ def screening_probability_chart(prob: float, threshold: float) -> go.Figure:
             x=[prob * 100],
             y=["structure-only<br>screening filter"],
             orientation="h",
-            marker_color=color,
-            width=0.5,
+            marker=dict(color=color, cornerradius=3),
+            width=0.4,
             text=[f"{prob*100:.0f}%"],
             textposition="outside",
             textfont={"color": INK, "size": 15},
@@ -277,62 +271,48 @@ def md_bold(text: str) -> str:
     Convert `**bold**` to `<b>bold</b>`.
 
     The report's action strings are written in Markdown, but they are rendered
-    inside raw HTML cards where Streamlit's Markdown parser never runs — without
-    this the user sees literal asterisks.
+    inside raw HTML blocks where Streamlit's Markdown parser never runs —
+    without this the user sees literal asterisks.
     """
-    return re.sub(r"\*\*(.+?)\*\*", r"<b style='color:" + INK + r"'>\1</b>", text)
+    return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+
+
+# Colours that carry no risk meaning, so they never earn a dot.
+_SILENT = {INK, MUTED, ACCENT, NEUTRAL}
+
+
+def dot(color: str) -> str:
+    """The one risk mark used everywhere: a small filled circle."""
+    if color in _SILENT:
+        return ""
+    return f"<i class='ts-dot' style='background:{color}'></i>"
 
 
 def card(title: str, body: str, color: str = ACCENT, tag: str = "") -> str:
-    """A panel with a coloured left edge — the app's main content unit."""
-    tag_html = (
-        f"<span style='background:{color}22;color:{color};padding:.16rem .55rem;"
-        f"border-radius:5px;font-size:.68rem;font-weight:700;letter-spacing:.04em;"
-        f"text-transform:uppercase'>{tag}</span>"
-        if tag
-        else ""
+    """A ruled entry: risk dot, title, optional right-hand tag, then detail."""
+    tag_html = f"<span class='ts-tag'>{tag}</span>" if tag else ""
+    return (
+        f"<div class='ts-entry'><div class='ts-entry-head'>"
+        f"<b>{dot(color)}{title}</b>{tag_html}</div>"
+        f"<div class='ts-entry-body'>{md_bold(body)}</div></div>"
     )
-    return f"""
-    <div style="background:{PANEL};border:1px solid {PANEL_EDGE};
-                border-left:4px solid {color};border-radius:9px;
-                padding:1rem 1.15rem;margin-bottom:.7rem">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:.7rem">
-        <div style="font-weight:650;color:{INK};font-size:1.0rem">{title}</div>
-        {tag_html}
-      </div>
-      <div style="color:{MUTED};margin-top:.42rem;line-height:1.6;font-size:.9rem">{md_bold(body)}</div>
-    </div>"""
 
 
 def stat(label: str, value: str, sub: str = "", color: str = INK) -> str:
-    """A compact metric tile."""
-    return f"""
-    <div style="background:{PANEL};border:1px solid {PANEL_EDGE};border-radius:9px;
-                padding:.85rem 1rem;height:100%">
-      <div style="color:{MUTED};font-size:.7rem;text-transform:uppercase;
-                  letter-spacing:.07em;font-weight:600">{label}</div>
-      <div style="color:{color};font-size:1.5rem;font-weight:700;margin-top:.28rem;
-                  line-height:1.15">{value}</div>
-      <div style="color:{MUTED};font-size:.78rem;margin-top:.18rem">{sub}</div>
-    </div>"""
+    """A labelled figure under a hairline."""
+    return (
+        f"<div class='ts-stat'><span>{label}</span>"
+        f"<b>{dot(color)}{value}</b><small>{sub}</small></div>"
+    )
 
 
 def banner(text: str, color: str) -> str:
-    """Full-width headline strip for the top of the report."""
-    return f"""
-    <div style="background:linear-gradient(90deg,{color}26,{color}0A);
-                border:1px solid {color}55;border-left:5px solid {color};
-                border-radius:10px;padding:1.05rem 1.3rem;margin:.3rem 0 1rem 0">
-      <div style="color:{INK};font-size:1.12rem;font-weight:650;line-height:1.5">{text}</div>
-    </div>"""
+    """The one-sentence verdict that opens a section."""
+    return f"<p class='ts-lede'>{dot(color)}<span>{md_bold(text)}</span></p>"
 
 
 def pill(text: str, color: str) -> str:
-    return (
-        f"<span style='background:{color}1F;color:{color};border:1px solid {color}55;"
-        f"padding:.2rem .6rem;border-radius:20px;font-size:.76rem;font-weight:600;"
-        f"margin-right:.35rem;display:inline-block;margin-bottom:.3rem'>{text}</span>"
-    )
+    return f"<span class='ts-pill'>{dot(color)}{text}</span>"
 
 
 # =============================================================================
@@ -364,7 +344,7 @@ def runway_chart(report) -> go.Figure:
         fig.add_trace(go.Scatter(
             x=pyears + pyears[::-1],
             y=[fc.hi[y] for y in pyears] + [fc.lo[y] for y in pyears][::-1],
-            fill="toself", fillcolor="rgba(232,114,44,0.13)",
+            fill="toself", fillcolor="rgba(203,99,48,0.12)",
             line=dict(width=0), hoverinfo="skip", showlegend=False,
         ))
 
@@ -373,12 +353,12 @@ def runway_chart(report) -> go.Figure:
         fig.add_shape(
             type="line", x0=min(all_years), x1=max(all_years),
             y0=VIABILITY_THRESHOLD, y1=VIABILITY_THRESHOLD,
-            line=dict(color=RISK_COLORS["Severe"], width=1.5, dash="dot"),
+            line=dict(color=MUTED, width=1.5, dash="dash"),
         )
         fig.add_annotation(
             x=min(all_years), y=VIABILITY_THRESHOLD, xanchor="left", yanchor="bottom",
             text=f"{VIABILITY_THRESHOLD:.0f}% — commercial viability line",
-            showarrow=False, font=dict(color=RISK_COLORS["Severe"], size=10),
+            showarrow=False, font=dict(color=MUTED, size=11),
         )
 
     if fc and fc.fitted:
@@ -407,7 +387,7 @@ def runway_chart(report) -> go.Figure:
         fig.add_trace(go.Scatter(
             x=[p.year for p in obs], y=[p.percent for p in obs],
             mode="markers", name="Observed (in fit)",
-            marker=dict(color=INK, size=9, line=dict(color=ACCENT, width=1.5)),
+            marker=dict(color=ACCENT, size=9, line=dict(color=PANEL, width=2)),
         ))
     if held:
         fig.add_trace(go.Scatter(
@@ -422,7 +402,7 @@ def runway_chart(report) -> go.Figure:
             x=[report.launch_year], y=[report.launch_pct],
             mode="markers+text", name="At launch",
             marker=dict(color=report.color, size=15, symbol="diamond",
-                        line=dict(color=INK, width=1.5)),
+                        line=dict(color=PANEL, width=2)),
             text=[f" {report.launch_pct:.0f}%"], textposition="middle right",
             textfont=dict(color=INK, size=13),
         ))
@@ -460,25 +440,22 @@ def portfolio_heatmap(report) -> go.Figure:
         text.append(trow)
 
     fig = go.Figure(go.Heatmap(
-        z=z, x=[o[:26] for o in orgs], y=cands,
+        z=z, x=[o.replace(" (", "<br>(") for o in orgs], y=cands,
         text=text, texttemplate="%{text}",
-        textfont=dict(size=12, color=INK),
-        colorscale=[
-            [0.0, "#1B5E3A"], [0.35, "#2E9E5B"], [0.5, "#E0A526"],
-            [0.75, "#E8722C"], [1.0, "#D6453D"],
-        ],
+        textfont=dict(size=13),  # no colour: Plotly picks dark or light per cell
+        # One hue, pale to wine: more colour means more resistance.
+        colorscale=[[0.0, "#F1F4F0"], [0.35, "#EBD3CF"], [0.7, "#C46970"], [1.0, SEVERE]],
         zmin=0, zmax=100,
-        colorbar=dict(title=dict(text="% resistant", side="right"),
-                      tickfont=dict(color=MUTED, size=10), outlinewidth=0),
+        showscale=False,  # every cell carries its own figure
         hovertemplate="%{y} vs %{x}<br>predicted resistance %{z:.0f}%<extra></extra>",
         xgap=3, ygap=3,
     ))
     fig.update_layout(
         height=max(240, 70 * len(cands) + 110),
-        margin=dict(l=10, r=10, t=14, b=10),
+        margin=dict(l=10, r=10, t=54, b=10),
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         font=dict(color=MUTED, size=11),
-        xaxis=dict(side="top", tickangle=-18, tickfont=dict(size=10)),
+        xaxis=dict(side="top", tickangle=0, tickfont=dict(size=12)),
         yaxis=dict(autorange="reversed", tickfont=dict(size=11)),
     )
     return fig
@@ -488,8 +465,10 @@ def value_waterfall(report) -> go.Figure:
     """Feature 5 — cumulative spend up to the phase where the problem surfaces."""
     reached = [ln for ln in report.lines if ln.reached]
     labels = [ln.phase for ln in reached] + ["Total exposed", "With TrialSense"]
-    values = [ln.cost for ln in reached] + [0.0, report.cost_with - report.cost_without]
-    measures = ["relative"] * len(reached) + ["total", "relative"]
+    # The last column stands on its own baseline: drawn as a step down from the
+    # total, a ₹0.02 crore screen came out as tall as the total itself.
+    values = [ln.cost for ln in reached] + [0.0, report.cost_with]
+    measures = ["relative"] * len(reached) + ["total", "absolute"]
 
     fig = go.Figure(go.Waterfall(
         orientation="v",
@@ -501,16 +480,17 @@ def value_waterfall(report) -> go.Figure:
         textposition="outside",
         textfont=dict(color=INK, size=11),
         connector=dict(line=dict(color=PANEL_EDGE, width=1)),
-        increasing=dict(marker=dict(color=RISK_COLORS["High"])),
-        decreasing=dict(marker=dict(color=RISK_COLORS["Low"])),
-        totals=dict(marker=dict(color=RISK_COLORS["Severe"])),
+        width=0.5,
+        cliponaxis=False,
+        # Money, not risk, so it stays out of the risk colours.
+        increasing=dict(marker=dict(color="#A7BBB0")),
+        totals=dict(marker=dict(color=ACCENT)),
     ))
     fig.update_layout(
         height=330, margin=dict(l=10, r=10, t=34, b=10),
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         font=dict(color=MUTED, size=11),
         yaxis=dict(title="Rs crore", gridcolor=PANEL_EDGE, zeroline=False),
-        xaxis=dict(tickangle=-12),
         showlegend=False,
     )
     return fig
@@ -543,7 +523,8 @@ def mobility_chart(report) -> go.Figure:
 
     fig = go.Figure(go.Bar(
         x=mults, y=names, orientation="h",
-        marker=dict(color=colors),
+        marker=dict(color=colors, cornerradius=3),
+        width=0.45,
         text=[f"  {l}" for l in labels],
         textposition="outside",
         textfont=dict(color=MUTED, size=10),
@@ -573,18 +554,17 @@ def novelty_map(report) -> go.Figure:
 
     fig.add_shape(
         type="rect", x0=0, x1=L, y0=0.38, y1=0.62,
-        fillcolor=PANEL, line=dict(color=PANEL_EDGE, width=1),
+        fillcolor=palette.WASH, line=dict(color=PANEL_EDGE, width=1),
     )
     for seg in report.segments:
         fig.add_shape(
             type="rect", x0=seg.start, x1=seg.end, y0=0.30, y1=0.70,
-            fillcolor=RISK_COLORS["Moderate"], opacity=0.85,
-            line=dict(color=RISK_COLORS["High"], width=1.5),
+            fillcolor=RISK_COLORS["Moderate"], line=dict(width=0),
         )
         fig.add_annotation(
             x=(seg.start + seg.end) / 2, y=0.80,
             text=f"{seg.length:,} bp unexplained", showarrow=False,
-            font=dict(color=RISK_COLORS["Moderate"], size=10),
+            font=dict(color=MUTED, size=11),
         )
 
     fig.update_layout(
@@ -609,13 +589,14 @@ def source_comparison_chart(series_by_source: dict) -> go.Figure:
     stronger position than quietly picking whichever series flatters us.
     """
     fig = go.Figure()
-    palette = [ACCENT, RISK_COLORS["High"], RISK_COLORS["Low"], RISK_COLORS["Moderate"]]
+    # Identity, not risk, so these stay clear of the four risk colours.
+    hues = [ACCENT, "#1A6FA8", "#C2702A", "#7A5C99"]
     for i, (label, series) in enumerate(series_by_source.items()):
         years = sorted(series)
         fig.add_trace(go.Scatter(
             x=years, y=[series[y] for y in years],
             mode="lines+markers", name=label,
-            line=dict(color=palette[i % len(palette)], width=2),
+            line=dict(color=hues[i % len(hues)], width=2),
             marker=dict(size=7),
         ))
     fig.update_layout(

@@ -26,6 +26,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 
+from . import palette
 from .amr import (
     ANTIBIOTIC_CLASSES,
     LAST_RESORT,
@@ -73,10 +74,10 @@ class Cell:
     @property
     def color(self) -> str:
         if not self.screened:
-            return "#5B7290"
+            return palette.NEUTRAL
         if not self.blocked:
-            return "#2E9E5B"
-        return "#D6453D" if self.last_resort else "#E8722C"
+            return palette.LOW
+        return palette.SEVERE if self.last_resort else palette.HIGH
 
 
 @dataclass
@@ -138,9 +139,9 @@ class PortfolioReport:
     @property
     def color(self) -> str:
         return {
-            "CLEAR LEADER": "#2E9E5B",
-            "CONTESTED": "#E0A526",
-            "NO VIABLE CANDIDATE": "#D6453D",
+            "CLEAR LEADER": palette.LOW,
+            "CONTESTED": palette.MODERATE,
+            "NO VIABLE CANDIDATE": palette.SEVERE,
         }[self.verdict]
 
     def headline(self) -> str:

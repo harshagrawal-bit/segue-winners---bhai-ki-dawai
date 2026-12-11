@@ -38,6 +38,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from . import palette
 from .amr import LAST_RESORT, RESISTANCE_GENES, ResistanceGene
 
 # Plain-English names for the mechanism families, used in the UI.
@@ -177,11 +178,11 @@ class RescueReport:
     @property
     def color(self) -> str:
         return {
-            "CLEAR": "#2E9E5B",
-            "SALVAGEABLE": "#E0A526",
-            "PARTIAL": "#E8722C",
-            "DEAD END": "#D6453D",
-            "NOT SCREENED": "#5B7290",
+            "CLEAR": palette.LOW,
+            "SALVAGEABLE": palette.MODERATE,
+            "PARTIAL": palette.HIGH,
+            "DEAD END": palette.SEVERE,
+            "NOT SCREENED": palette.NEUTRAL,
         }[self.verdict]
 
     def headline(self) -> str:
@@ -397,11 +398,11 @@ class MobilityReport:
     @property
     def color(self) -> str:
         return {
-            "HIGHLY MOBILE": "#D6453D",
-            "MOBILE": "#E8722C",
-            "SLOW": "#E0A526",
-            "STATIC": "#2E9E5B",
-            "NONE DETECTED": "#5B7290",
+            "HIGHLY MOBILE": palette.SEVERE,
+            "MOBILE": palette.HIGH,
+            "SLOW": palette.MODERATE,
+            "STATIC": palette.LOW,
+            "NONE DETECTED": palette.NEUTRAL,
         }[self.verdict]
 
     def headline(self) -> str:

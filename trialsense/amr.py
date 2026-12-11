@@ -76,6 +76,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import palette
+
 # --- Antibiotic classes we report on ----------------------------------------
 # Ordered roughly from first-line to last-resort, which is also the order that
 # makes the risk display readable.
@@ -1938,12 +1940,12 @@ class AMRReport:
         """
         n_res = len(self.resistant_classes())
         if self.last_resort_hits():
-            return "Critical", "#C62828"
+            return "Critical", palette.SEVERE
         if n_res >= 4:
-            return "High", "#EF6C00"
+            return "High", palette.HIGH
         if n_res >= 1:
-            return "Moderate", "#F9A825"
-        return "Low", "#2E7D32"
+            return "Moderate", palette.MODERATE
+        return "Low", palette.LOW
 
     def plain_summary(self) -> str:
         res = self.resistant_classes()

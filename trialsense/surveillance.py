@@ -52,6 +52,8 @@ import math
 
 import numpy as np
 
+from . import palette
+
 # =============================================================================
 # Source registry
 # =============================================================================
@@ -559,11 +561,11 @@ class RunwayReport:
     @property
     def color(self) -> str:
         return {
-            "CLOSED": "#D6453D",
-            "CLOSING": "#E8722C",
-            "NARROWING": "#E0A526",
-            "VIABLE": "#2E9E5B",
-            "UNKNOWN": "#5B7290",
+            "CLOSED": palette.SEVERE,
+            "CLOSING": palette.HIGH,
+            "NARROWING": palette.MODERATE,
+            "VIABLE": palette.LOW,
+            "UNKNOWN": palette.NEUTRAL,
         }[self.verdict]
 
     def headline(self) -> str:
@@ -999,10 +1001,10 @@ class CrossCheckRow:
     @property
     def color(self) -> str:
         return {
-            "ALIGNED": "#2E9E5B",
-            "AS EXPECTED": "#4F9CF9",
-            "CONCERN": "#E8722C",
-            "NO REFERENCE": "#5B7290",
+            "ALIGNED": palette.LOW,
+            "AS EXPECTED": palette.ACCENT,
+            "CONCERN": palette.HIGH,
+            "NO REFERENCE": palette.NEUTRAL,
         }[self.status]
 
     def explain(self) -> str:
@@ -1029,7 +1031,7 @@ class CrossCheckRow:
                 )
                 if self.large_for_direction:
                     msg += (
-                        f" ⚠ But {abs(d):.0f} pp is a wide gap. Carrying the gene "
+                        f" But {abs(d):.0f} pp is a wide gap. Carrying the gene "
                         "explains a higher reading, not an arbitrarily higher one "
                         "— check whether this class is mapped too broadly."
                     )
@@ -1040,12 +1042,12 @@ class CrossCheckRow:
             )
         if self.expected_direction == "BELOW":
             return (
-                base + " ⚠ Over-call. The isolate carries no determinant for "
+                base + " Over-call. The isolate carries no determinant for "
                 "this class, yet the model reads well above the national rate. "
                 "This is the signature of a class-level mapping that is too broad."
             )
         return (
-            base + " ⚠ Under-call. The isolate carries "
+            base + " Under-call. The isolate carries "
             f"{', '.join(self.determinants)} for this class, yet the model reads "
             "well below the national rate — a very major error at population scale."
         )
@@ -1120,10 +1122,10 @@ class CrossCheckReport:
     @property
     def color(self) -> str:
         return {
-            "CONSISTENT": "#2E9E5B",
-            "MOSTLY CONSISTENT": "#E0A526",
-            "DIVERGENT": "#E8722C",
-            "NO REFERENCE DATA": "#5B7290",
+            "CONSISTENT": palette.LOW,
+            "MOSTLY CONSISTENT": palette.MODERATE,
+            "DIVERGENT": palette.HIGH,
+            "NO REFERENCE DATA": palette.NEUTRAL,
         }[self.verdict]
 
     def headline(self) -> str:

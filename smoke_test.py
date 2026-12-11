@@ -95,7 +95,8 @@ def main() -> int:
             assert rep.actions, "no actions produced"
             assert rep.headline()
             # every figure the app draws for this case
-            viz.risk_gauge(rep.composite_score, rep.band, rep.color).to_json()
+            assert f"{rep.composite_score:.0f}" in viz.risk_scale(
+                rep.composite_score, rep.band, rep.color)
             viz.exposure_chart(pers.exposures).to_json()
             viz.resistance_chart(rep_amr.probabilities, amr_mod.LAST_RESORT).to_json()
             viz.screening_probability_chart(ddi.ml_probability, SCREENING_THRESHOLD).to_json()

@@ -17,6 +17,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from . import palette
 from .amr import (
     LAST_RESORT,
     RESISTANCE_CALL_THRESHOLD,
@@ -27,10 +28,10 @@ from .drugs import Drug
 from .pk import PatientProfile, PersonalizedRisk, dose_guidance, renal_study_plan
 
 RISK_BANDS = [
-    (0, 25, "Low", "#2E7D32"),
-    (25, 50, "Moderate", "#F9A825"),
-    (50, 75, "High", "#EF6C00"),
-    (75, 101, "Critical", "#C62828"),
+    (0, 25, "Low", palette.LOW),
+    (25, 50, "Moderate", palette.MODERATE),
+    (50, 75, "High", palette.HIGH),
+    (75, 101, "Critical", palette.SEVERE),
 ]
 
 
@@ -39,7 +40,7 @@ def band_for(score: float) -> tuple[str, str]:
     for lo, hi, label, color in RISK_BANDS:
         if lo <= score < hi:
             return label, color
-    return "Critical", "#C62828"
+    return "Critical", palette.SEVERE
 
 
 @dataclass
@@ -54,11 +55,11 @@ class Finding:
     @property
     def color(self) -> str:
         return {
-            "Critical": "#C62828",
-            "High": "#EF6C00",
-            "Moderate": "#F9A825",
-            "Low": "#2E7D32",
-            "Info": "#546E7A",
+            "Critical": palette.SEVERE,
+            "High": palette.HIGH,
+            "Moderate": palette.MODERATE,
+            "Low": palette.LOW,
+            "Info": palette.NEUTRAL,
         }[self.severity]
 
     @property
