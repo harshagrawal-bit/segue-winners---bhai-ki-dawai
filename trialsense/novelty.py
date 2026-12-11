@@ -62,6 +62,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import palette
 from .amr import (
     CASSETTE_LEN,
     DETECTION_THRESHOLD,
@@ -204,11 +205,11 @@ class NoveltyReport:
     @property
     def color(self) -> str:
         return {
-            "CLEAN": "#2E9E5B",
-            "UNEXPLAINED SEQUENCE": "#E0A526",
-            "CAUTION": "#E8722C",
-            "UNRELIABLE": "#D6453D",
-            "NOT ASSESSED": "#5B7290",
+            "CLEAN": palette.LOW,
+            "UNEXPLAINED SEQUENCE": palette.MODERATE,
+            "CAUTION": palette.HIGH,
+            "UNRELIABLE": palette.SEVERE,
+            "NOT ASSESSED": palette.NEUTRAL,
         }[self.verdict]
 
     def headline(self) -> str:

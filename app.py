@@ -41,43 +41,14 @@ MODELS_DIR = Path(__file__).parent / "models"
 
 st.set_page_config(
     page_title="TrialSense — Pre-Trial Risk Screening",
-    page_icon="🧬",
+    page_icon=str(Path(__file__).parent / "static" / "icon.svg"),
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state=330,
 )
 
-# =============================================================================
-# Styling
-# =============================================================================
-st.markdown(
-    f"""
-<style>
-  .stApp {{ background:#0B1017; }}
-  /* Generous top padding: Streamlit's floating toolbar overlaps the first
-     element otherwise, which clipped the report title. */
-  .block-container {{ padding-top:3.4rem; padding-bottom:3rem; max-width:1400px; }}
-  h1,h2,h3,h4 {{ color:{viz.INK} !important; letter-spacing:-.015em; }}
-  p, li, label, .stMarkdown {{ color:{viz.MUTED}; }}
-  section[data-testid="stSidebar"] {{ background:#0E141D; border-right:1px solid {viz.PANEL_EDGE}; }}
-  section[data-testid="stSidebar"] .stMarkdown p {{ font-size:.86rem; }}
-  .stTabs [data-baseweb="tab-list"] {{ gap:.35rem; border-bottom:1px solid {viz.PANEL_EDGE}; }}
-  .stTabs [data-baseweb="tab"] {{
-      background:transparent; color:{viz.MUTED}; font-weight:600; font-size:.92rem;
-      padding:.6rem 1.05rem; border-radius:8px 8px 0 0; }}
-  .stTabs [aria-selected="true"] {{ background:{viz.PANEL}; color:{viz.INK} !important;
-      border-bottom:2px solid {viz.ACCENT}; }}
-  div[data-testid="stMetricValue"] {{ color:{viz.INK}; font-size:1.5rem; }}
-  div[data-testid="stMetricLabel"] {{ color:{viz.MUTED}; }}
-  .stAlert {{ background:{viz.PANEL}; border:1px solid {viz.PANEL_EDGE}; }}
-  hr {{ border-color:{viz.PANEL_EDGE}; }}
-  .stButton button {{ width:100%; border-radius:8px; font-weight:600; }}
-  code {{ color:#7FC4FF; background:#16202E; }}
-  .molbox {{ background:{viz.PANEL}; border:1px solid {viz.PANEL_EDGE};
-             border-radius:9px; padding:.5rem; text-align:center; }}
-</style>
-""",
-    unsafe_allow_html=True,
-)
+# Theme: .streamlit/config.toml (widgets), assets/style.css (layout),
+# trialsense/palette.py (colours).
+st.html(viz.stylesheet())
 
 
 # =============================================================================
@@ -307,11 +278,10 @@ def _download(kind: str, title: str, rpt, strain: str) -> None:
     """Per-feature download button. Each report stands alone as its own file."""
     safe = "".join(c if c.isalnum() else "_" for c in strain)[:40]
     st.download_button(
-        f"⬇ Download the {title} report",
+        f"Download the {title} report",
         data=_report_markdown(kind, title, rpt, strain),
         file_name=f"trialsense_{kind}_{safe}.md",
         mime="text/markdown",
-        width="stretch",
         key=f"dl_{kind}",
     )
 
@@ -320,80 +290,84 @@ def _download(kind: str, title: str, rpt, strain: str) -> None:
 # =============================================================================
 # Sidebar — case selection and inputs
 # =============================================================================
+def _group(title: str) -> None:
+    st.markdown(f"<div class='ts-group'>{title}</div>", unsafe_allow_html=True)
+
+
+CUSTOM_CASE = "— Custom case —"
+
 with st.sidebar:
     st.markdown(
-        f"<div style='font-size:1.45rem;font-weight:750;color:{viz.INK};"
-        f"letter-spacing:-.02em'>🧬 TrialSense</div>"
-        f"<div style='color:{viz.MUTED};font-size:.82rem;margin-bottom:1.1rem'>"
-        "Pre-trial risk screening for drug candidates</div>",
+        "<div class='ts-brand'>TrialSense"
+        "<small>Pre-trial risk screening</small></div>",
         unsafe_allow_html=True,
     )
 
-    st.markdown("##### Preloaded case")
-    case_names = ["— Custom case —"] + [c.name for c in DEMO_CASES]
+    # The full case titles are too long for the menu, so it lists the drug pair.
+    case_labels = {
+        c.name: f"{c.name.split(' — ')[0]}: {c.drug_a} + {c.drug_b}" for c in DEMO_CASES
+    }
     chosen_case = st.selectbox(
-        "Preloaded case", case_names, label_visibility="collapsed",
-        help="Five scenarios, each demonstrating a different capability.",
+        "Case", [CUSTOM_CASE] + [c.name for c in DEMO_CASES],
+        format_func=lambda n: case_labels.get(n, "Your own inputs"),
+        help="Five prepared scenarios, each showing a different capability.",
     )
     active_case = next((c for c in DEMO_CASES if c.name == chosen_case), None)
-
     if active_case:
-        st.caption(active_case.pitch)
-
-    st.divider()
+        with st.expander("About this case"):
+            st.markdown(f"**{active_case.name.split(' — ', 1)[-1]}**")
+            st.caption(active_case.pitch)
 
     # --- Compounds
-    st.markdown("##### Candidate compounds")
-    input_mode = st.radio(
-        "Input mode",
-        ["Known drugs", "Custom structure (SMILES)"],
-        label_visibility="collapsed",
-        horizontal=False,
-        disabled=active_case is not None,
-    )
-
     if active_case:
         drug_a = DRUGS[active_case.drug_a]
         drug_b = DRUGS[active_case.drug_b]
-        st.info(f"**{drug_a.name}**  +  **{drug_b.name}**")
-    elif input_mode == "Known drugs":
-        col1, col2 = st.columns(2)
-        with col1:
-            name_a = st.selectbox("Compound A", DRUG_NAMES, index=DRUG_NAMES.index("Warfarin"))
-        with col2:
-            name_b = st.selectbox("Compound B", DRUG_NAMES, index=DRUG_NAMES.index("Fluconazole"))
-        drug_a, drug_b = DRUGS[name_a], DRUGS[name_b]
     else:
-        st.caption("Paste any valid SMILES — the model scores structures it has never seen.")
-        smiles_a = st.text_input("Compound A — SMILES", "CC(=O)Oc1ccccc1C(=O)O")
-        label_a = st.text_input("Compound A — label", "Candidate TS-001")
-        smiles_b = st.text_input("Compound B — SMILES", "CC(C)Cc1ccc(C(C)C(=O)O)cc1")
-        label_b = st.text_input("Compound B — label", "Candidate TS-002")
-        drug_a = get_drug(label_a) or drug_from_smiles(smiles_a, label_a)
-        drug_b = get_drug(label_b) or drug_from_smiles(smiles_b, label_b)
+        _group("Compounds")
+        input_mode = st.radio(
+            "Input mode", ["Known drugs", "Custom SMILES"],
+            label_visibility="collapsed", horizontal=True,
+        )
+        if input_mode == "Known drugs":
+            name_a = st.selectbox("Compound A", DRUG_NAMES, index=DRUG_NAMES.index("Warfarin"))
+            name_b = st.selectbox("Compound B", DRUG_NAMES, index=DRUG_NAMES.index("Fluconazole"))
+            drug_a, drug_b = DRUGS[name_a], DRUGS[name_b]
+        else:
+            st.caption("Any valid SMILES works, including structures the model has never seen.")
+            label_a = st.text_input("Compound A name", "Candidate TS-001")
+            smiles_a = st.text_input("Compound A SMILES", "CC(=O)Oc1ccccc1C(=O)O")
+            label_b = st.text_input("Compound B name", "Candidate TS-002")
+            smiles_b = st.text_input("Compound B SMILES", "CC(C)Cc1ccc(C(C)C(=O)O)cc1")
+            drug_a = get_drug(label_a) or drug_from_smiles(smiles_a, label_a)
+            drug_b = get_drug(label_b) or drug_from_smiles(smiles_b, label_b)
 
-    st.divider()
-
-    # --- Patient covariates
-    st.markdown("##### Patient subgroup")
+    # --- Patient covariates. Typed fields rather than sliders: lab values are
+    # copied from a chart or a study, and all nine fit without scrolling.
+    _group("Patient")
     default = active_case.patient if active_case else PatientProfile()
 
-    age = st.slider("Age (years)", 18, 95, default.age)
-    weight = st.slider("Weight (kg)", 35, 140, int(default.weight_kg))
-    height = st.slider("Height (cm)", 130, 200, int(default.height_cm),
-                       help="Used for body surface area, to turn eGFR into the "
-                            "patient's actual kidney clearance.")
-    sex = st.radio("Sex", ["Male", "Female"],
-                   index=0 if default.sex == "Male" else 1, horizontal=True)
-    scr = st.slider("Serum creatinine (mg/dL)", 0.4, 6.0, float(default.serum_creatinine), 0.1,
-                    help="Kidney function proxy. Higher = worse kidney function.")
-    alt_val = st.slider("ALT (U/L)", 5, 400, int(default.alt),
-                        help="Liver enzyme. Normal is under about 40 U/L.")
-    albumin = st.slider("Albumin (g/dL)", 1.5, 5.5, float(default.albumin), 0.1,
-                        help="Liver synthetic function. Normal is 3.5–5.0 g/dL.")
-    bilirubin = st.slider("Bilirubin (mg/dL)", 0.2, 8.0, float(default.bilirubin), 0.1)
-    potassium = st.slider("Serum potassium (mmol/L)", 2.5, 6.5,
-                          float(default.serum_potassium), 0.1)
+    pa, pb = st.columns(2, gap="small")
+    with pa:
+        age = st.number_input("Age", 18, 95, default.age)
+        weight = st.number_input("Weight, kg", 35, 140, int(default.weight_kg))
+        scr = st.number_input("Creatinine, mg/dL", 0.4, 6.0,
+                              float(default.serum_creatinine), 0.1, format="%.2f",
+                              help="Kidney function. Higher means worse kidney function.")
+        albumin = st.number_input("Albumin, g/dL", 1.5, 5.5, float(default.albumin), 0.1,
+                                  format="%.1f",
+                                  help="Liver synthetic function. Normal is 3.5–5.0 g/dL.")
+        potassium = st.number_input("Potassium, mmol/L", 2.5, 6.5,
+                                    float(default.serum_potassium), 0.1, format="%.1f")
+    with pb:
+        sex = st.selectbox("Sex", ["Male", "Female"],
+                           index=0 if default.sex == "Male" else 1)
+        height = st.number_input("Height, cm", 130, 200, int(default.height_cm),
+                                 help="Used for body surface area, to turn eGFR into the "
+                                      "patient's actual kidney clearance.")
+        alt_val = st.number_input("ALT, U/L", 5, 400, int(default.alt),
+                                  help="Liver enzyme. Normal is under about 40 U/L.")
+        bilirubin = st.number_input("Bilirubin, mg/dL", 0.2, 8.0,
+                                    float(default.bilirubin), 0.1, format="%.1f")
 
     patient = PatientProfile(
         age=age, weight_kg=weight, height_cm=height, sex=sex,
@@ -402,30 +376,25 @@ with st.sidebar:
         label=default.label if active_case else "Custom profile",
     )
 
-    st.markdown(
-        viz.card("", f"eGFR <b style='color:{viz.INK}'>{patient.egfr():.0f}"
-                 f"</b> mL/min/1.73m² · {patient.ckd_stage()}<br>"
-                 f"Hepatic function factor <b style='color:{viz.INK}'>"
-                 f"{patient.hepatic_function_factor():.2f}</b> · {patient.liver_status()}",
-                 viz.ACCENT),
-        unsafe_allow_html=True,
+    st.caption(
+        f"eGFR {patient.egfr():.0f} mL/min/1.73m², {patient.ckd_stage().lower()}. "
+        f"Hepatic factor {patient.hepatic_function_factor():.2f}, "
+        f"{patient.liver_status().lower()}."
     )
 
-    st.divider()
-
     # --- Organism
-    st.markdown("##### Target organism")
+    _group("Organism")
     strain_names = list(amr_mod.DEMO_STRAINS)
     default_strain = active_case.strain if active_case and active_case.strain else strain_names[1]
     strain_name = st.selectbox(
         "Isolate", strain_names, index=strain_names.index(default_strain),
         label_visibility="collapsed",
     )
-    use_upload = st.checkbox("Use my own FASTA / sequence instead")
+    use_upload = st.checkbox("Use my own sequence")
     uploaded_seq = None
     if use_upload:
         up = st.file_uploader("FASTA file", type=["fasta", "fa", "fna", "txt"])
-        pasted = st.text_area("…or paste a sequence", height=90)
+        pasted = st.text_area("Or paste a sequence", height=90)
         if up is not None:
             uploaded_seq = amr_mod.parse_fasta(up.read().decode("utf-8", "ignore"))
         elif pasted.strip():
@@ -456,111 +425,89 @@ report = build_report(
 # =============================================================================
 # Header
 # =============================================================================
-head_l, head_r = st.columns([3, 1.15])
+head_l, head_r = st.columns([2.2, 1], gap="large", vertical_alignment="bottom")
 with head_l:
     st.markdown(
-        f"<div style='font-size:2.05rem;font-weight:750;color:{viz.INK};"
-        f"letter-spacing:-.028em;line-height:1.15'>Candidate Risk Report</div>"
-        f"<div style='color:{viz.MUTED};font-size:.98rem;margin-top:.2rem'>"
-        f"{drug_a.name} + {drug_b.name} &nbsp;·&nbsp; {patient.label} "
-        f"&nbsp;·&nbsp; {display_strain}</div>",
+        f"<div class='ts-title'>{drug_a.name} <i>+</i> {drug_b.name}</div>"
+        f"<div class='ts-meta'>{patient.label} &nbsp;/&nbsp; {display_strain}</div>",
         unsafe_allow_html=True,
     )
 with head_r:
-    st.markdown(
-        viz.stat("Composite pre-trial risk", f"{report.composite_score:.0f}/100",
-                 report.band.upper(), report.color),
-        unsafe_allow_html=True,
-    )
-
-st.markdown("")
+    st.markdown(viz.risk_scale(report.composite_score, report.band, report.color),
+                unsafe_allow_html=True)
 
 tab_report, tab_ddi, tab_patient, tab_amr, tab_methods = st.tabs(
-    ["  Risk Report  ", "  ① Interaction  ", "  ② Patient Response  ",
-     "  ③ Resistance  ", "  Methods & Honesty  "]
+    ["Risk Report", "Interaction", "Patient Response", "Resistance", "Methods"]
 )
 
 # =============================================================================
 # TAB 1 — Unified report
 # =============================================================================
 with tab_report:
-    st.markdown(viz.banner(report.headline(), report.color), unsafe_allow_html=True)
+    base_lbl = SEVERITY_LEVELS[report.ddi.headline_severity]
+    adj_lbl = SEVERITY_LEVELS[personal.adjusted_severity]
+    n_path = len(ddi_result.mechanisms)
+    shift = ("escalated from the population" if personal.escalated
+             else "reduced from the population" if personal.de_escalated
+             else "unchanged from the population")
+    lvl, col = amr_result.risk_level()
 
-    c1, c2 = st.columns([1, 1.9])
-    with c1:
-        st.plotly_chart(
-            viz.risk_gauge(report.composite_score, report.band, report.color),
-            width="stretch", config={"displayModeBar": False},
-        )
-        if report.amr_applicable:
-            st.markdown(
-                f"<div style='color:{viz.MUTED};font-size:.78rem;text-align:center;"
-                f"margin-top:-1rem'>60% interaction &amp; toxicity "
-                f"({report.ddi_component:.0f}/100) &nbsp;·&nbsp; 40% resistance "
-                f"({report.amr_component:.0f}/100)</div>",
-                unsafe_allow_html=True,
-            )
-        else:
-            st.markdown(
-                f"<div style='color:{viz.MUTED};font-size:.78rem;text-align:center;"
-                f"margin-top:-1rem'>Interaction &amp; toxicity only — no "
-                "antibacterial in this pairing</div>",
-                unsafe_allow_html=True,
-            )
-
-    with c2:
-        m1, m2, m3 = st.columns(3)
-        base_lbl = SEVERITY_LEVELS[report.ddi.headline_severity]
-        adj_lbl = SEVERITY_LEVELS[personal.adjusted_severity]
-        with m1:
-            st.markdown(
-                viz.stat("① Interaction (population)", base_lbl,
-                         f"{len(ddi_result.mechanisms)} pathway(s) found",
-                         viz.RISK_COLORS[base_lbl]),
-                unsafe_allow_html=True)
-        with m2:
-            arrow = "▲ escalated" if personal.escalated else (
-                "▼ reduced" if personal.de_escalated else "= unchanged")
-            st.markdown(
-                viz.stat("② This patient subgroup", adj_lbl, arrow,
-                         viz.RISK_COLORS[adj_lbl]),
-                unsafe_allow_html=True)
-        with m3:
-            lvl, col = amr_result.risk_level()
-            st.markdown(
-                viz.stat("③ Resistance burden", lvl,
-                         f"{len(amr_result.resistant_classes())}/"
-                         f"{len(amr_mod.ANTIBIOTIC_CLASSES)} classes resisted", col),
-                unsafe_allow_html=True)
-
-        st.markdown("")
-        st.markdown("##### Key findings")
-        for f in report.findings[:5]:
-            st.markdown(
-                viz.card(f.title, f.detail, f.color, f.module.split("·")[0].strip()),
-                unsafe_allow_html=True,
-            )
-
-    st.divider()
-    st.markdown("#### Recommended protocol actions")
-    st.caption(
-        "Concrete changes an R&D team could make to the trial design before "
-        "committing to human studies."
-    )
-    for i, action in enumerate(report.actions, 1):
+    m1, m2, m3 = st.columns(3, gap="medium")
+    with m1:
         st.markdown(
-            f"<div style='background:{viz.PANEL};border:1px solid {viz.PANEL_EDGE};"
-            f"border-radius:9px;padding:.8rem 1.05rem;margin-bottom:.5rem;"
-            f"color:{viz.MUTED};line-height:1.6;font-size:.9rem'>"
-            f"<b style='color:{viz.ACCENT}'>{i}.</b> {viz.md_bold(action)}</div>",
+            viz.stat("Interaction, population", base_lbl,
+                     f"{n_path} pathway{'' if n_path == 1 else 's'} found",
+                     viz.RISK_COLORS[base_lbl]),
+            unsafe_allow_html=True)
+    with m2:
+        st.markdown(
+            viz.stat("Interaction, this patient", adj_lbl, shift,
+                     viz.RISK_COLORS[adj_lbl]),
+            unsafe_allow_html=True)
+    with m3:
+        st.markdown(
+            viz.stat("Resistance burden", lvl,
+                     f"{len(amr_result.resistant_classes())} of "
+                     f"{len(amr_mod.ANTIBIOTIC_CLASSES)} antibiotic classes resisted", col),
+            unsafe_allow_html=True)
+
+    # What the score above is made of, and what it could not check.
+    if report.amr_applicable:
+        st.caption(
+            f"Score: 60% interaction and toxicity ({report.ddi_component:.0f}), "
+            f"40% resistance ({report.amr_component:.0f})."
+        )
+    elif report.candidate_antibiotic and not report.amr_class_screened:
+        # An antibacterial of an unscreened class is "not checked", which
+        # must never read as "no antibacterial" or as clear.
+        st.caption(
+            f"Score: interaction and toxicity only. {report.candidate_antibiotic.name}'s "
+            f"class ({report.candidate_antibiotic.antibiotic_class}) is not screened by "
+            "Module 3, so resistance is **not checked**, not clear."
+        )
+    else:
+        st.caption("Score: interaction and toxicity only, as neither drug is an antibacterial.")
+
+    def _finding(f) -> str:
+        return viz.card(f.title, f.detail, f.color, f.module.split("·")[-1].strip())
+
+    c1, c2 = st.columns([1.45, 1], gap="large")
+    with c1:
+        st.markdown("#### Findings")
+        st.markdown("".join(_finding(f) for f in report.findings[:5]),
+                    unsafe_allow_html=True)
+        if len(report.findings) > 5:
+            rest = report.findings[5:]
+            with st.expander(f"{len(rest)} more"):
+                st.markdown("".join(_finding(f) for f in rest), unsafe_allow_html=True)
+    with c2:
+        st.markdown("#### Recommended protocol changes")
+        st.markdown(
+            "<ol class='ts-actions'>"
+            + "".join(f"<li>{viz.md_bold(a)}</li>" for a in report.actions)
+            + "</ol>",
             unsafe_allow_html=True,
         )
-
-    if len(report.findings) > 5:
-        with st.expander(f"All {len(report.findings)} findings"):
-            for f in report.findings:
-                st.markdown(viz.card(f.title, f.detail, f.color, f.module),
-                            unsafe_allow_html=True)
 
 # =============================================================================
 # TAB 2 — Interaction
@@ -572,26 +519,25 @@ with tab_ddi:
         "mechanism, and a machine-learning model that sees only molecular structure."
     )
 
-    mol_l, mol_m, mol_r = st.columns([1, 1, 1.55])
+    sev_label = SEVERITY_LEVELS[ddi_result.headline_severity]
+    st.markdown(
+        viz.banner(f"<b>{sev_label}.</b> {ddi_result.plain_summary()}",
+                   viz.RISK_COLORS[sev_label]),
+        unsafe_allow_html=True,
+    )
+
+    mol_l, mol_m, mol_r = st.columns([1, 1, 1.4], gap="large")
     with mol_l:
         st.markdown(f"**{drug_a.name}**")
-        st.markdown(f"<div class='molbox'>{viz.molecule_svg(drug_a.smiles)}</div>",
+        st.markdown(f"<div class='ts-mol'>{viz.molecule_svg(drug_a.smiles)}</div>",
                     unsafe_allow_html=True)
         st.caption(drug_a.drug_class)
     with mol_m:
         st.markdown(f"**{drug_b.name}**")
-        st.markdown(f"<div class='molbox'>{viz.molecule_svg(drug_b.smiles)}</div>",
+        st.markdown(f"<div class='ts-mol'>{viz.molecule_svg(drug_b.smiles)}</div>",
                     unsafe_allow_html=True)
         st.caption(drug_b.drug_class)
     with mol_r:
-        sev_label = SEVERITY_LEVELS[ddi_result.headline_severity]
-        st.markdown(
-            viz.banner(
-                f"<b>{sev_label.upper()}</b> — {ddi_result.plain_summary()}",
-                viz.RISK_COLORS[sev_label],
-            ),
-            unsafe_allow_html=True,
-        )
         if ddi_result.ml_probability is not None:
             st.plotly_chart(
                 viz.screening_probability_chart(
@@ -733,10 +679,9 @@ with tab_patient:
                              f"score {personal.adjusted_score:.2f}",
                              viz.RISK_COLORS[adj_lbl]), unsafe_allow_html=True)
 
-    st.markdown("")
     if personal.escalated:
         st.markdown(viz.banner(
-            f"⚠️ {personal.direction_text} Screening this pair only against an "
+            f"{personal.direction_text} Screening this pair only against an "
             "average adult would have under-stated the danger to this subgroup.",
             viz.RISK_COLORS["High"]), unsafe_allow_html=True)
     elif personal.de_escalated:
@@ -753,11 +698,8 @@ with tab_patient:
                         width="stretch", config={"displayModeBar": False})
         for e in personal.exposures:
             st.markdown(
-                f"<div style='color:{viz.MUTED};font-size:.87rem;margin-bottom:.35rem'>"
-                f"• {e.plain_text()} Suggested maintenance dose: "
-                f"<b style='color:{viz.INK}'>{e.recommended_dose_fraction*100:.0f}%"
-                f"</b> of standard.</div>",
-                unsafe_allow_html=True,
+                f"{e.plain_text()} Suggested maintenance dose: "
+                f"**{e.recommended_dose_fraction*100:.0f}%** of standard."
             )
     with ec2:
         st.markdown("#### Why the risk moved")
@@ -891,8 +833,7 @@ with tab_amr:
         sub_core, sub_runway, sub_rescue, sub_grid,
         sub_novel, sub_value, sub_spread,
     ) = st.tabs([
-        "🧬 Core Scan", "⏳ Runway", "🔧 Rescue", "📊 Portfolio",
-        "🕵️ Unknown", "💰 Value", "📡 Spread",
+        "Core Scan", "Runway", "Rescue", "Portfolio", "Unknown", "Value", "Spread",
     ])
 
     # -------------------------------------------------------------- Core scan
@@ -981,7 +922,7 @@ sequencing data — upload a real FASTA in the sidebar and the same pipeline exe
 
     # ----------------------------------------------------------- 1. Runway
     with sub_runway:
-        st.markdown("#### ⏳ Feature 1 — Resistance Runway")
+        st.markdown("#### Feature 1: Resistance Runway")
         st.caption(
             "Every other tool reports resistance today. A candidate entering "
             "development now reaches market in roughly a decade — this projects "
@@ -1042,7 +983,7 @@ sequencing data — upload a real FASTA in the sidebar and the same pipeline exe
                                      else f"stays under {surv_mod.VIABILITY_THRESHOLD:.0f}%",
                                      runway_rpt.color), unsafe_allow_html=True)
             with k4:
-                st.markdown(viz.stat("Verdict", runway_rpt.verdict,
+                st.markdown(viz.stat("Verdict", runway_rpt.verdict.capitalize(),
                                      f"{runway_rpt.forecast.annual_change_pp:+.1f} pp/year",
                                      runway_rpt.color), unsafe_allow_html=True)
 
@@ -1089,7 +1030,7 @@ sequencing data — upload a real FASTA in the sidebar and the same pipeline exe
 
     # ---------------------------------------------------------- 2. Rescue
     with sub_rescue:
-        st.markdown("#### 🔧 Feature 2 — Mechanism-Aware Rescue Strategy")
+        st.markdown("#### Feature 2: Mechanism-Aware Rescue Strategy")
         st.caption(
             "A resistance verdict is not a decision. Two isolates can both read "
             "'carbapenem resistant' and imply opposite business outcomes — one "
@@ -1101,7 +1042,7 @@ sequencing data — upload a real FASTA in the sidebar and the same pipeline exe
 
         rr1, rr2 = st.columns([1, 1])
         with rr1:
-            st.markdown(viz.stat("Verdict", rescue_rpt.verdict,
+            st.markdown(viz.stat("Verdict", rescue_rpt.verdict.capitalize(),
                                  f"{len(rescue_rpt.blocking)} determinant(s) hit this class",
                                  rescue_rpt.color), unsafe_allow_html=True)
         with rr2:
@@ -1109,7 +1050,6 @@ sequencing data — upload a real FASTA in the sidebar and the same pipeline exe
                                  rescue_rpt.recommendation().split(".")[0],
                                  cand_name, rescue_rpt.color), unsafe_allow_html=True)
 
-        st.markdown("")
         st.markdown(viz.card("What this means", rescue_rpt.plain_summary(),
                              rescue_rpt.color), unsafe_allow_html=True)
 
@@ -1123,7 +1063,6 @@ sequencing data — upload a real FASTA in the sidebar and the same pipeline exe
         if rescue_rpt.blocking:
             st.markdown("##### Determinants blocking this candidate's class")
             for gv in rescue_rpt.blocking:
-                icon = {"yes": "🟡", "partial": "🟠", "no": "🔴"}.get(gv.rescue_viable, "⚪")
                 body = (
                     f"<b>Mechanism:</b> {gv.mechanism_label}"
                     + (f" — {gv.gene.enzyme_subtype}" if gv.gene.enzyme_subtype else "")
@@ -1132,12 +1071,12 @@ sequencing data — upload a real FASTA in the sidebar and the same pipeline exe
                     + f"<br><br>{gv.gene.rescue_note}"
                 )
                 st.markdown(
-                    viz.card(f"{icon} {gv.name} · detected at {gv.confidence:.0%}",
+                    viz.card(f"{gv.name} · detected at {gv.confidence:.0%}",
                              body,
                              viz.RISK_COLORS["Severe"] if gv.rescue_viable == "no"
                              else viz.RISK_COLORS["High"] if gv.rescue_viable == "partial"
                              else viz.RISK_COLORS["Moderate"],
-                             gv.rescue_viable.upper()),
+                             f"Rescuable: {gv.rescue_viable}"),
                     unsafe_allow_html=True,
                 )
 
@@ -1205,7 +1144,7 @@ sequencing data — upload a real FASTA in the sidebar and the same pipeline exe
 
     # --------------------------------------------------------- 3. Portfolio
     with sub_grid:
-        st.markdown("#### 📊 Feature 3 — Portfolio Screen")
+        st.markdown("#### Feature 3: Portfolio Screen")
         st.caption(
             "A committee does not hold one candidate against one organism — it "
             "holds a pipeline and a budget for two. This screens every candidate "
@@ -1292,8 +1231,7 @@ sequencing data — upload a real FASTA in the sidebar and the same pipeline exe
             # a validation claim rather than inheriting one.
             cc = grid.cross_check
             if cc is not None and cc.compared:
-                st.markdown("")
-                st.markdown("##### ✓ Cross-checked against real ICMR national data")
+                st.markdown("##### Cross-checked against real ICMR national data")
                 st.markdown(
                     viz.banner(cc.headline(), cc.color), unsafe_allow_html=True
                 )
@@ -1333,7 +1271,7 @@ sequencing data — upload a real FASTA in the sidebar and the same pipeline exe
                                 f"{r.organism} × {r.antibiotic_class}",
                                 r.explain(),
                                 viz.RISK_COLORS["High"],
-                                r.status,
+                                r.status.capitalize(),
                             ),
                             unsafe_allow_html=True,
                         )
@@ -1361,7 +1299,7 @@ sequencing data — upload a real FASTA in the sidebar and the same pipeline exe
                     )
 
             st.caption(
-                f"⏱ {grid.n_combinations} combinations screened in "
+                f"{grid.n_combinations} combinations screened in "
                 f"{grid.elapsed_seconds:.2f} s. The equivalent grid by laboratory "
                 "susceptibility testing is weeks of bench work."
             )
@@ -1369,7 +1307,7 @@ sequencing data — upload a real FASTA in the sidebar and the same pipeline exe
 
     # ----------------------------------------------------------- 4. Unknown
     with sub_novel:
-        st.markdown("#### 🕵️ Feature 4 — Dark Genome Detector")
+        st.markdown("#### Feature 4: Dark Genome Detector")
         st.caption(
             "Every gene-detection tool is closed-world: it reports what matches "
             "its database and stays silent about everything else. Silence looks "
@@ -1382,7 +1320,7 @@ sequencing data — upload a real FASTA in the sidebar and the same pipeline exe
 
         nc1, nc2, nc3 = st.columns(3)
         with nc1:
-            st.markdown(viz.stat("Verdict", novelty_rpt.verdict,
+            st.markdown(viz.stat("Verdict", novelty_rpt.verdict.capitalize(),
                                  f"{novelty_rpt.n_windows} windows scanned",
                                  novelty_rpt.color), unsafe_allow_html=True)
         with nc2:
@@ -1393,7 +1331,7 @@ sequencing data — upload a real FASTA in the sidebar and the same pipeline exe
         with nc3:
             st.markdown(viz.stat(
                 "Model confidence",
-                novelty_rpt.ood_band.title() if novelty_rpt.ood_available else "Unavailable",
+                novelty_rpt.ood_band.capitalize() if novelty_rpt.ood_available else "Unavailable",
                 f"{novelty_rpt.ood_percentile:.0f}th pct of training distance"
                 if novelty_rpt.ood_available else "run train.py to enable",
                 viz.RISK_COLORS["Low"] if novelty_rpt.ood_band == "IN DISTRIBUTION"
@@ -1438,7 +1376,7 @@ genes we already found.
 
     # ------------------------------------------------------------- 5. Value
     with sub_value:
-        st.markdown("#### 💰 Feature 5 — Value of Early Detection")
+        st.markdown("#### Feature 5: Value of Early Detection")
         st.caption(
             "Translating a resistance finding into the only unit a budget "
             "committee approves in. Every input below is yours to change."
@@ -1485,18 +1423,16 @@ genes we already found.
             v1, v2, v3 = st.columns(3)
             with v1:
                 st.markdown(viz.stat("Cost avoided", f"₹{value_rpt.cost_avoided:.0f} cr",
-                                     f"if caught at {value_rpt.discovery_phase}",
-                                     viz.RISK_COLORS["High"]), unsafe_allow_html=True)
+                                     f"if caught at {value_rpt.discovery_phase}"), unsafe_allow_html=True)
             with v2:
                 st.markdown(viz.stat("Time avoided", f"{value_rpt.years_avoided:.1f} yr",
-                                     "development time", viz.RISK_COLORS["High"]),
+                                     "development time"),
                             unsafe_allow_html=True)
             with v3:
                 st.markdown(viz.stat("Expected value",
                                      f"₹{value_rpt.expected_value_crore:.0f} cr",
                                      f"weighted by {value_rpt.probability_reaching_discovery:.0%} "
-                                     "chance of reaching that phase",
-                                     value_rpt.color), unsafe_allow_html=True)
+                                     "chance of reaching that phase"), unsafe_allow_html=True)
             st.plotly_chart(viz.value_waterfall(value_rpt), width="stretch",
                             config={"displayModeBar": False})
 
@@ -1507,7 +1443,7 @@ genes we already found.
 
     # ------------------------------------------------------------ 6. Spread
     with sub_spread:
-        st.markdown("#### 📡 Feature 6 — Spread Velocity")
+        st.markdown("#### Feature 6: Spread Velocity")
         st.caption(
             "Resistance is not a static fact — it has a speed. Determinants on "
             "mobile elements cross between species; chromosomal mutations only "
@@ -1518,7 +1454,7 @@ genes we already found.
 
         sc1, sc2, sc3 = st.columns(3)
         with sc1:
-            st.markdown(viz.stat("Spread class", mobility_rpt.verdict,
+            st.markdown(viz.stat("Spread class", mobility_rpt.verdict.capitalize(),
                                  f"{len(mobility_rpt.mobile)} of {len(mobility_rpt.entries)} transferable",
                                  mobility_rpt.color), unsafe_allow_html=True)
         with sc2:
@@ -1561,8 +1497,7 @@ genes we already found.
 with tab_methods:
     st.markdown("### Methods, validation, and what is simulated")
     st.caption(
-        "Everything a judge should know to assess this prototype accurately. "
-        "We would rather show the limitations than have them found."
+        "What was measured, what is approximated, and what is simulated."
     )
 
     st.markdown("#### Held-out model performance")
@@ -1645,7 +1580,7 @@ with tab_methods:
             )
 
     st.divider()
-    st.markdown("#### Module 3 validation — how we know it helps")
+    st.markdown("#### Module 3 validation")
     st.caption(
         "Accuracy alone does not answer 'does this help an R&D team'. These are "
         "five separate checks, each answering a different question. Regenerate "
@@ -1771,7 +1706,7 @@ error types separately, because the costs are wildly asymmetric.
             )
             if ec.get("recommended_threshold") is not None:
                 st.warning(
-                    f"**A finding we are not hiding.** At the default 0.50 cut "
+                    f"**Known weakness.** At the default 0.50 cut "
                     f"the very-major-error rate is "
                     f"**{ec['very_major_error_rate']:.2%}**, above the ~1.5% bar "
                     f"commercial susceptibility devices are held to. Lowering the "
@@ -1794,7 +1729,7 @@ error types separately, because the costs are wildly asymmetric.
                     st.markdown(
                         f"- predicted **{r['predicted']:.2f}** → observed "
                         f"**{r['observed']:.2f}** (n={r['n']})"
-                        + ("  ⚠️ under-confident" if gap > 0.15 else "")
+                        + (", under-confident" if gap > 0.15 else "")
                     )
 
         with mc2:
@@ -1857,7 +1792,7 @@ insertions.
 - **Sensitivity:** {nv.get('detected', 0)}/{nv.get('spiked_cases', 0)} planted
   unknown elements found ({nv.get('sensitivity', 0):.0%})
 
-⚠️ These are same-generator cases. Run `python calibrate_novelty.py` for the
+These are same-generator cases. Run `python calibrate_novelty.py` for the
 real-genome figures.
 """
                 )
@@ -1882,9 +1817,9 @@ never saw.
             ):
                 st.caption(gc.get("note", ""))
                 for r in gc.get("rows", []):
-                    mark = "✅" if r["in_our_reference_set"] else "❌"
+                    mark = "Covered" if r["in_our_reference_set"] else "Missing"
                     st.markdown(
-                        f"- {mark} **{r['gene']}** — ICMR prevalence "
+                        f"- **{r['gene']}** {mark.lower()}. ICMR prevalence "
                         f"{r['icmr_prevalence']:.0%}; carried by "
                         f"{r['demo_strains_carrying']} demo strain(s)"
                     )
@@ -1897,7 +1832,7 @@ never saw.
         )
 
     st.divider()
-    st.markdown("#### DNABERT-2 — benchmarked, not just imported")
+    st.markdown("#### DNABERT-2 benchmark")
     _bert_status = bert_mod.check_backend()
     _bench_path = MODELS_DIR / "dnabert2_benchmark.json"
     if _bench_path.exists():
@@ -1918,9 +1853,6 @@ to **lose** here, and we run the comparison anyway:
 > *If the k-mer baseline wins, that is measured evidence our **data** is the
 > binding constraint, not our method — which is precisely the argument for
 > swapping in real NCBI Pathogen Detection sequences.*
-
-Reporting a benchmark you might lose is a stronger position than reporting an
-integration you never evaluated.
 """
     )
     st.caption(
@@ -1934,9 +1866,7 @@ integration you never evaluated.
 
     real_col, sim_col = st.columns(2)
     with real_col:
-        st.markdown(
-            f"<div style='color:{viz.RISK_COLORS['Low']};font-weight:700;"
-            f"margin-bottom:.4rem'>✓ REAL</div>", unsafe_allow_html=True)
+        st.markdown("##### Real")
         st.markdown(
             """
 - **Molecular structures.** All 39 SMILES are the real published structures.
@@ -1957,10 +1887,7 @@ integration you never evaluated.
 """
         )
     with sim_col:
-        st.markdown(
-            f"<div style='color:{viz.RISK_COLORS['High']};font-weight:700;"
-            f"margin-bottom:.4rem'>⚠ SIMULATED OR SIMPLIFIED</div>",
-            unsafe_allow_html=True)
+        st.markdown("##### Simulated or simplified")
         st.markdown(
             """
 - **Interaction labels.** Derived from our curated mechanism knowledge base,
@@ -2026,9 +1953,7 @@ load-bearing:
 
 # --- Footer ------------------------------------------------------------------
 st.markdown(
-    f"<div style='color:{viz.MUTED};font-size:.76rem;text-align:center;"
-    f"margin-top:2.5rem;padding-top:1rem;border-top:1px solid {viz.PANEL_EDGE}'>"
-    "TrialSense · Segue 3.0 prototype · Research demonstration only — "
-    "not for clinical use</div>",
+    "<div class='ts-foot'>TrialSense, Segue 3.0 prototype. Research demonstration only, "
+    "not for clinical use.</div>",
     unsafe_allow_html=True,
 )

@@ -1,0 +1,50 @@
+# TrialSense theme. The same colours live in trialsense/palette.py, which the
+# charts and HTML components read; change both together.
+
+[client]
+toolbarMode = "minimal"          # hides the Deploy button
+
+[server]
+enableStaticServing = true       # serves ./static (fonts, so the app works offline)
+
+[theme]
+base = "light"
+primaryColor = "#1F4D3D"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F6F2"
+textColor = "#16241F"
+linkColor = "#1F4D3D"
+borderColor = "#D5DDD6"
+codeTextColor = "#16241F"
+codeBackgroundColor = "#F3F6F2"
+font = "'Libre Franklin', 'Helvetica Neue', Arial, sans-serif"
+baseFontSize = 15
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+headingFontSizes = ["2rem", "1.4rem", "1.3rem", "1.08rem", "1rem", "0.95rem"]
+baseRadius = "4px"
+showWidgetBorder = true
+
+[theme.sidebar]
+backgroundColor = "#EAF0E8"
+secondaryBackgroundColor = "#FFFFFF"
+borderColor = "#C6D1C7"
+
+[[theme.fontFaces]]
+family = "Libre Franklin"
+url = "app/static/libre-franklin-latin.woff2"
+weight = "100 900"
+style = "normal"
+unicodeRange = "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215"
+
+[[theme.fontFaces]]
+family = "Libre Franklin"
+url = "app/static/libre-franklin-latin-ext.woff2"
+weight = "100 900"
+style = "normal"
+unicodeRange = "U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0"
+
+[[theme.fontFaces]]
+family = "Libre Franklin"
+url = "app/static/libre-franklin-latin-italic.woff2"
+weight = "100 900"
+style = "italic"

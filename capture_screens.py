@@ -18,10 +18,10 @@ from playwright.sync_api import sync_playwright
 
 TABS = [
     ("Risk Report", "01-risk-report"),
-    ("① Interaction", "02-interaction"),
-    ("② Patient Response", "03-patient-response"),
-    ("③ Resistance", "04-resistance"),
-    ("Methods & Honesty", "05-methods"),
+    ("Interaction", "02-interaction"),
+    ("Patient Response", "03-patient-response"),
+    ("Resistance", "04-resistance"),
+    ("Methods", "05-methods"),
 ]
 
 
@@ -43,7 +43,7 @@ def main() -> int:
         try:
             page.locator('[data-testid="stSelectbox"]').first.click()
             page.wait_for_timeout(900)
-            page.get_by_text("Case 1 —", exact=False).first.click()
+            page.get_by_role("option", name="Case 1").first.click()
             page.wait_for_timeout(6000)
             print("Selected demo Case 1")
         except Exception as exc:  # noqa: BLE001
